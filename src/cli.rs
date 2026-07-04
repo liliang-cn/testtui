@@ -11,6 +11,41 @@ pub struct Cli {
 pub enum Command {
     /// Run one or more .tui.yaml test files (or directories).
     Run(RunArgs),
+    /// (ai) Generate a .tui.yaml test by driving a real TUI with an LLM agent.
+    #[cfg(feature = "ai")]
+    Gen(GenArgs),
+}
+
+#[cfg(feature = "ai")]
+#[derive(Parser)]
+pub struct GenArgs {
+    /// Command to launch (everything after `--`), e.g. -- myapp --tui
+    #[arg(last = true, required = true)]
+    pub cmd: Vec<String>,
+    /// Natural-language goal to steer generation.
+    #[arg(long)]
+    pub goal: Option<String>,
+    /// Test name (file becomes <name>.tui.yaml).
+    #[arg(long, default_value = "generated")]
+    pub name: String,
+    /// Output directory.
+    #[arg(long, default_value = "tests")]
+    pub out: String,
+    /// Terminal size cols,rows.
+    #[arg(long, default_value = "80,24")]
+    pub size: String,
+    /// Max agent steps (cost guard).
+    #[arg(long, default_value_t = 20)]
+    pub max_steps: u32,
+    /// Provider (deepseek|openai|dashscope|ollama).
+    #[arg(long)]
+    pub provider: Option<String>,
+    /// Model name override.
+    #[arg(long)]
+    pub model: Option<String>,
+    /// Base URL override.
+    #[arg(long)]
+    pub base_url: Option<String>,
 }
 
 #[derive(Parser)]

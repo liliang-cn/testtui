@@ -38,7 +38,36 @@ fn main() {
             }
             std::process::exit(report::exit_code(&outcomes));
         }
+        #[cfg(feature = "ai")]
+        Command::Gen(args) => {
+            let cfg = match ai::provider::resolve(args.provider.as_deref(), args.base_url.as_deref(), args.model.as_deref()) {
+                Ok(c) => c,
+                Err(e) => { eprintln!("config error: {e}"); std::process::exit(2); }
+            };
+            let params = ai::gen::GenParams {
+                cmd: args.cmd.clone(),
+                size: parse_size(&args.size),
+                goal: args.goal.clone(),
+                name: args.name.clone(),
+                out_dir: std::path::PathBuf::from(&args.out),
+                max_steps: args.max_steps,
+            };
+            let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+            match rt.block_on(ai::gen::gen(&cfg, params)) {
+                Ok(path) => {
+                    println!("wrote {}", path.display());
+                    println!("{}", ai::gen::dry_run(&path));
+                }
+                Err(e) => { eprintln!("gen failed: {e}"); std::process::exit(1); }
+            }
+        }
     }
+}
+
+#[cfg(feature = "ai")]
+fn parse_size(s: &str) -> [u16; 2] {
+    let mut it = s.split(',').filter_map(|x| x.trim().parse().ok());
+    [it.next().unwrap_or(80), it.next().unwrap_or(24)]
 }
 
 fn run_all(
