@@ -2056,7 +2056,7 @@ fn color_case_passes() {
 #[test]
 fn snapshot_creates_then_passes() {
     // clean any prior snapshot
-    let _ = std::fs::remove_dir_all("tests/cases/snapshot.snap");
+    let _ = std::fs::remove_dir_all("tests/cases/snapshot.tui.snap");
     // first run: creates snapshot -> exit 0 (Updated is not a failure)
     let (code1, _) = run_case("tests/cases/snapshot.tui.yaml", &["--no-color"]);
     assert_eq!(code1, 0);
