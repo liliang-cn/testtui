@@ -1,3 +1,5 @@
+#[cfg(feature = "ai")]
+mod ai;
 mod cli;
 mod dur;
 mod keys;
