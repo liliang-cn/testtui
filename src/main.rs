@@ -36,6 +36,19 @@ fn main() {
                 Format::Human => report::print_human(&outcomes, !args.no_color),
                 Format::Json => report::print_json(&outcomes),
             }
+            #[cfg(feature = "ai")]
+            if args.heal && report::exit_code(&outcomes) == 1 {
+                match ai::provider::resolve(args.provider.as_deref(), None, None) {
+                    Ok(cfg) => {
+                        let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+                        match rt.block_on(ai::heal::heal(&cfg, &outcomes)) {
+                            Ok(rep) => { println!("\n=== heal triage ===\n{rep}"); }
+                            Err(e) => eprintln!("heal failed: {e}"),
+                        }
+                    }
+                    Err(e) => eprintln!("heal config error: {e}"),
+                }
+            }
             std::process::exit(report::exit_code(&outcomes));
         }
         #[cfg(feature = "ai")]

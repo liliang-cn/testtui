@@ -92,6 +92,13 @@ pub struct RunArgs {
     /// Disable colored output.
     #[arg(long)]
     pub no_color: bool,
+    /// (ai) On snapshot failure, ask an LLM to triage intended-change vs regression.
+    #[cfg(feature = "ai")]
+    #[arg(long)]
+    pub heal: bool,
+    #[cfg(feature = "ai")]
+    #[arg(long)]
+    pub provider: Option<String>,
 }
 
 #[derive(Copy, Clone, ValueEnum)]
