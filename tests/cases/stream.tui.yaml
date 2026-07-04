@@ -1,0 +1,9 @@
+name: streaming settles
+cmd: [sh, tests/fixtures/stream.sh]
+size: [40, 6]
+default_timeout: 3s
+steps:
+  - wait_for: "starting"
+  - wait_for: "DONE"
+  - wait_idle: 400ms
+  - expect_exit: 0

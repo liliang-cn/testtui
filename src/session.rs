@@ -35,6 +35,10 @@ impl PtySession {
         }
         if let Some(cwd) = &test.cwd {
             cmd.cwd(cwd);
+        } else if let Ok(cwd) = std::env::current_dir() {
+            // portable-pty defaults an unset cwd to the home directory; inherit
+            // the harness's cwd instead so relative cmd paths resolve as expected.
+            cmd.cwd(cwd);
         }
         if test.env_clear || !test.env_inherit {
             cmd.env_clear();

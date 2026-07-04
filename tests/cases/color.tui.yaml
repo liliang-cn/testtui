@@ -1,0 +1,8 @@
+name: color and style
+cmd: [sh, tests/fixtures/colorbox.sh]
+size: [40, 4]
+steps:
+  - wait_for: "ready"
+  - assert_style: { text: "OK", fg: green, bold: true }
+  - assert_text: "status: ready"
+  - expect_exit: 0

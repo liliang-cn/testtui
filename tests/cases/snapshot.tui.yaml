@@ -1,0 +1,7 @@
+name: masked snapshot
+cmd: [sh, -c, "printf 'total 42ms\\n'"]
+size: [40, 3]
+steps:
+  - wait_for: "total"
+  - snapshot: { name: totals, mask: [ { regex: "\\d+ms", with: "<dur>" } ] }
+  - expect_exit: 0
