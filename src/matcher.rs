@@ -87,12 +87,31 @@ pub fn eval_style(g: &Grid, a: &StyleAssert) -> Result<(), String> {
         None => (0, 0, g.rows, g.cols),
     };
     for row in rmin..rmax {
+        let cells = &g.cells[row as usize];
         let line: String = (cmin..cmax)
-            .map(|c| g.cells[row as usize][c as usize].ch.as_str())
+            .map(|c| cells[c as usize].ch.as_str())
             .collect();
         if let Some(off) = line.find(&a.text) {
-            let col = cmin as usize + off; // byte offset ~ col for ASCII targets
-            let cell = &g.cells[row as usize][col];
+            // `line` concatenates one `ch` per cell, so a BYTE offset is not a
+            // column. Map it back to a column by walking the cells we used and
+            // finding the one whose byte range contains `off` (handles non-ASCII
+            // cells like box-drawing chars, which are multi-byte).
+            let mut acc = 0usize;
+            let mut col_opt = None;
+            for c in cmin..cmax {
+                let len = cells[c as usize].ch.len();
+                if off < acc + len {
+                    col_opt = Some(c as usize);
+                    break;
+                }
+                acc += len;
+            }
+            let Some(col) = col_opt else {
+                // Offset didn't land in any cell; treat as not found rather than
+                // indexing out of range.
+                continue;
+            };
+            let cell = &cells[col];
             if let Some(fg) = &a.fg {
                 let want = parse_color(fg).ok_or_else(|| format!("bad color {fg:?}"))?;
                 if cell.fg != want {
@@ -155,6 +174,20 @@ mod tests {
     #[test]
     fn style_fg_bold() {
         let g = grid(b"\x1b[1;32mOK\x1b[0m", 1, 5);
+        let a = StyleAssert {
+            text: "OK".into(), fg: Some("green".into()), bg: None,
+            bold: Some(true), underline: None, inverse: None,
+            region: None, timeout: None,
+        };
+        assert!(eval_style(&g, &a).is_ok());
+    }
+
+    #[test]
+    fn style_on_line_with_box_drawing() {
+        // A box-drawing "│" (3 bytes) + space, then bold green "OK".
+        // The byte offset of "OK" (4) differs from its column (2); the matcher
+        // must map bytes -> columns and must not panic on out-of-range indexing.
+        let g = grid("\u{2502} \x1b[1;32mOK\x1b[0m".as_bytes(), 1, 10);
         let a = StyleAssert {
             text: "OK".into(), fg: Some("green".into()), bg: None,
             bold: Some(true), underline: None, inverse: None,

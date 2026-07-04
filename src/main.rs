@@ -80,7 +80,28 @@ fn run_all(
             if let Some(f) = &filter {
                 if !test.name.contains(f.as_str()) { continue; }
             }
-            let outcome = runner::run_file(&test, &path, &runner::RunOpts { update, timeout_scale: scale });
+            // A panic in run_file must not vanish (phantom pass): catch it and
+            // surface it as an Error outcome (exit 2).
+            let outcome = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                runner::run_file(&test, &path, &runner::RunOpts { update, timeout_scale: scale })
+            })) {
+                Ok(o) => o,
+                Err(info) => {
+                    let msg = info
+                        .downcast_ref::<&str>().map(|s| s.to_string())
+                        .or_else(|| info.downcast_ref::<String>().cloned())
+                        .unwrap_or_else(|| "unknown panic".to_string());
+                    report::FileOutcome {
+                        name: test.name.clone(), path: path.display().to_string(),
+                        status: report::Status::Error,
+                        steps: vec![report::StepOutcome {
+                            index: 0, kind: "panic".into(), status: report::Status::Error,
+                            message: Some(format!("run_file panicked: {msg}")),
+                            screen: None, diff: None,
+                        }],
+                    }
+                }
+            };
             results.lock().unwrap().push(outcome);
         }));
     }

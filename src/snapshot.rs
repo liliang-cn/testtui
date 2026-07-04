@@ -25,8 +25,10 @@ impl Snap {
 
 /// Render the grid to the snapshot string: region crop, `|line|` delimiters, masks applied.
 pub fn render(grid: &Grid, snap: &Snap) -> Result<String, String> {
-    // NOTE: v1 always renders plain text; SnapMode::Ansi is captured via grid text too
-    // until per-cell SGR re-emission lands (tracked separately). Delimiters guard whitespace.
+    if snap.mode == SnapMode::Ansi {
+        return Err("snapshot mode: ansi is not implemented in v1; use plain mode".into());
+    }
+    // Delimiters guard leading/trailing whitespace in each line.
     let body = match snap.region {
         Some(region) => grid.region_text(region),
         None => grid.text(),
@@ -113,6 +115,14 @@ mod tests {
         let out = render(&g, &snap).unwrap();
         assert!(out.contains("done in <dur>"), "got: {out}");
         assert!(out.starts_with('|'));
+    }
+
+    #[test]
+    fn ansi_mode_is_explicit_error() {
+        let g = grid(b"hi", 1, 5);
+        let snap = Snap { name: "x".into(), mode: SnapMode::Ansi, region: None, masks: vec![] };
+        let err = render(&g, &snap).unwrap_err();
+        assert!(err.contains("ansi is not implemented"), "got: {err}");
     }
 
     #[test]

@@ -92,6 +92,11 @@ impl PtySession {
         Grid::from_vt100(s.parser.screen())
     }
 
+    /// True once the child closed the PTY (EOF / read error): no more output.
+    pub fn is_closed(&self) -> bool {
+        self.shared.lock().unwrap().closed
+    }
+
     /// Milliseconds since the last byte arrived from the child.
     pub fn idle_for(&self) -> Duration {
         let s = self.shared.lock().unwrap();

@@ -13,6 +13,19 @@ pub struct RunOpts {
 }
 
 pub fn run_file(test: &TestFile, path: &Path, opts: &RunOpts) -> FileOutcome {
+    if !test.pty {
+        // Pipe mode is not implemented in v1. Surface it explicitly (exit 2)
+        // instead of silently opening a real PTY and doing the wrong thing.
+        return FileOutcome {
+            name: test.name.clone(), path: path.display().to_string(),
+            status: Status::Error,
+            steps: vec![StepOutcome {
+                index: 0, kind: "config".into(), status: Status::Error,
+                message: Some("pty: false (pipe mode) is not implemented in v1; remove it or use pty: true".into()),
+                screen: None, diff: None,
+            }],
+        };
+    }
     let snap_dir = snap_dir_for(path);
     let mut steps_out = Vec::new();
 
@@ -135,12 +148,25 @@ fn run_snapshot(
 /// Poll a predicate against the live grid until it passes or the timeout fires.
 fn poll(sess: &PtySession, timeout: Duration, mut pred: impl FnMut(&crate::screen::Grid) -> Result<(), String>, i: usize, kind: String) -> StepOutcome {
     let deadline = Instant::now() + timeout;
-    let mut last_err = String::from("timed out");
     loop {
         let g = sess.grid();
-        match pred(&g) {
+        let last_err = match pred(&g) {
             Ok(()) => return ok(i, kind),
-            Err(e) => last_err = e,
+            Err(e) => e,
+        };
+        // If the child has exited, the screen won't change again: don't burn the
+        // full timeout. Do one final predicate check (in case the last bytes
+        // arrived just before close) and fail fast if still unsatisfied.
+        if sess.is_closed() {
+            let g = sess.grid();
+            if pred(&g).is_ok() {
+                return ok(i, kind);
+            }
+            return StepOutcome {
+                index: i, kind, status: Status::Failed,
+                message: Some(format!("process exited before condition met: {last_err}")),
+                screen: Some(sess.grid().text()), diff: None,
+            };
         }
         if Instant::now() >= deadline {
             return StepOutcome {
@@ -241,6 +267,28 @@ mod tests {
         let f = parse_file(y).unwrap();
         let out = run_file(&f, std::path::Path::new("/tmp/t.tui.yaml"), &opts());
         assert_eq!(out.status, Status::Passed, "{:?}", out.steps);
+    }
+
+    #[test]
+    fn pty_false_is_config_error() {
+        let y = "name: t\ncmd: [sh, -c, \"printf hi\"]\npty: false\nsteps:\n  - wait_for: \"hi\"\n";
+        let f = parse_file(y).unwrap();
+        let out = run_file(&f, std::path::Path::new("/tmp/t.tui.yaml"), &opts());
+        assert_eq!(out.status, Status::Error, "{:?}", out.steps);
+        assert_eq!(out.steps[0].kind, "config");
+    }
+
+    #[test]
+    fn fails_fast_when_child_exits_early() {
+        // Child prints something else and exits immediately; wait_for a missing
+        // string should fail well before the (large) default timeout.
+        let y = "name: t\ncmd: [sh, -c, \"printf nope\"]\ndefault_timeout: 30s\nsteps:\n  - wait_for: \"never\"\n";
+        let f = parse_file(y).unwrap();
+        let start = Instant::now();
+        let out = run_file(&f, std::path::Path::new("/tmp/t.tui.yaml"), &opts());
+        assert_eq!(out.status, Status::Failed, "{:?}", out.steps);
+        assert!(start.elapsed() < Duration::from_secs(5), "should not burn the full timeout");
+        assert!(out.steps[0].message.as_deref().unwrap().contains("process exited before condition met"));
     }
 
     #[test]
