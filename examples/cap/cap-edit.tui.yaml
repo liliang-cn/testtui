@@ -1,0 +1,13 @@
+name: cap approves an edit
+cmd: [cargo, run, -q, -p, cap, --, "add a doc comment to src/lib.rs"]
+cwd: /Users/liliang/Things/AI/base-rs/harness/examples/cap
+size: [100, 30]
+default_timeout: 10s
+env_inherit: true
+steps:
+  - wait_for: { regex: "hash_edit|write_file", timeout: 120s }
+  - wait_for: "y/N/a"
+  - assert_text: { text: "y/N/a", region: [1, 1, 30, 100] }
+  - send_keys: ["a"]
+  - wait_idle: 3s
+  - snapshot: { name: cap_prompt, region: [28, 1, 30, 100] }
