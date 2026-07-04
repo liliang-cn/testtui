@@ -1,3 +1,4 @@
+mod cli;
 mod dur;
 mod keys;
 mod matcher;
@@ -8,6 +9,81 @@ mod screen;
 mod session;
 mod snapshot;
 
+use clap::Parser;
+use cli::{Cli, Command, Format};
+
 fn main() {
-    println!("testtui");
+    let cli = Cli::parse();
+    match cli.command {
+        Command::Run(args) => {
+            let files = cli::discover(&args.paths);
+            if files.is_empty() {
+                eprintln!("no .tui.yaml files found");
+                std::process::exit(2);
+            }
+
+            let opts_update = args.update;
+            let opts_scale = args.timeout_scale;
+            let filter = args.filter.clone();
+
+            // Parse + run. Parallelism via a simple scoped thread pool.
+            let jobs = args.jobs.unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
+            let outcomes = run_all(&files, jobs, opts_update, opts_scale, filter.as_deref());
+
+            match args.format {
+                Format::Human => report::print_human(&outcomes, !args.no_color),
+                Format::Json => report::print_json(&outcomes),
+            }
+            std::process::exit(report::exit_code(&outcomes));
+        }
+    }
+}
+
+fn run_all(
+    files: &[std::path::PathBuf], jobs: usize, update: bool, scale: f64, filter: Option<&str>,
+) -> Vec<report::FileOutcome> {
+    use std::sync::{Arc, Mutex};
+    let queue = Arc::new(Mutex::new(files.to_vec()));
+    let results = Arc::new(Mutex::new(Vec::new()));
+    let mut handles = Vec::new();
+    let filter = filter.map(|s| s.to_string());
+
+    for _ in 0..jobs.max(1) {
+        let queue = Arc::clone(&queue);
+        let results = Arc::clone(&results);
+        let filter = filter.clone();
+        handles.push(std::thread::spawn(move || loop {
+            let next = { queue.lock().unwrap().pop() };
+            let Some(path) = next else { break };
+            let text = match std::fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(e) => {
+                    results.lock().unwrap().push(report::FileOutcome {
+                        name: path.display().to_string(), path: path.display().to_string(),
+                        status: report::Status::Error,
+                        steps: vec![report::StepOutcome { index: 0, kind: "read".into(), status: report::Status::Error, message: Some(format!("{e}")), screen: None, diff: None }],
+                    });
+                    continue;
+                }
+            };
+            let test = match model::parse_file(&text) {
+                Ok(t) => t,
+                Err(e) => {
+                    results.lock().unwrap().push(report::FileOutcome {
+                        name: path.display().to_string(), path: path.display().to_string(),
+                        status: report::Status::Error,
+                        steps: vec![report::StepOutcome { index: 0, kind: "parse".into(), status: report::Status::Error, message: Some(format!("{e}")), screen: None, diff: None }],
+                    });
+                    continue;
+                }
+            };
+            if let Some(f) = &filter {
+                if !test.name.contains(f.as_str()) { continue; }
+            }
+            let outcome = runner::run_file(&test, &path, &runner::RunOpts { update, timeout_scale: scale });
+            results.lock().unwrap().push(outcome);
+        }));
+    }
+    for h in handles { let _ = h.join(); }
+    Arc::try_unwrap(results).unwrap().into_inner().unwrap()
 }

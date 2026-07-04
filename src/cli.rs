@@ -1,0 +1,82 @@
+use clap::{Parser, Subcommand, ValueEnum};
+
+#[derive(Parser)]
+#[command(name = "testtui", version, about = "Test TUIs/CLIs via PTY + VT100 emulation")]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Run one or more .tui.yaml test files (or directories).
+    Run(RunArgs),
+}
+
+#[derive(Parser)]
+pub struct RunArgs {
+    /// Files or directories (directories are globbed for **/*.tui.yaml).
+    pub paths: Vec<String>,
+    /// Accept/refresh snapshots instead of failing.
+    #[arg(short, long)]
+    pub update: bool,
+    /// Only run tests whose name contains this substring.
+    #[arg(long)]
+    pub filter: Option<String>,
+    /// Output format.
+    #[arg(long, value_enum, default_value_t = Format::Human)]
+    pub format: Format,
+    /// Parallel jobs (default: number of CPUs).
+    #[arg(long)]
+    pub jobs: Option<usize>,
+    /// Multiply all timeouts (slow CI machines).
+    #[arg(long, default_value_t = 1.0)]
+    pub timeout_scale: f64,
+    /// Disable colored output.
+    #[arg(long)]
+    pub no_color: bool,
+}
+
+#[derive(Copy, Clone, ValueEnum)]
+pub enum Format {
+    Human,
+    Json,
+}
+
+use std::path::PathBuf;
+
+/// Expand paths into concrete .tui.yaml files. Directories are searched recursively.
+pub fn discover(paths: &[String]) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    for p in paths {
+        let path = PathBuf::from(p);
+        if path.is_dir() {
+            let pat = format!("{}/**/*.tui.yaml", p.trim_end_matches('/'));
+            if let Ok(entries) = glob::glob(&pat) {
+                out.extend(entries.filter_map(Result::ok));
+            }
+        } else if path.exists() {
+            out.push(path);
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn discovers_files_in_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("a.tui.yaml");
+        let mut fh = std::fs::File::create(&f).unwrap();
+        writeln!(fh, "name: x\ncmd: [true]\nsteps: []").unwrap();
+        let found = discover(&[dir.path().display().to_string()]);
+        assert_eq!(found.len(), 1);
+        assert!(found[0].ends_with("a.tui.yaml"));
+    }
+}
