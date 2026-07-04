@@ -571,8 +571,8 @@ impl Grid {
                 row.push(match cell {
                     Some(cell) => CellSnap {
                         ch: {
-                            let s = cell.contents();
-                            if s.is_empty() { " ".to_string() } else { s }
+                            let s = cell.contents(); // &str in vt100 0.16
+                            if s.is_empty() { " ".to_string() } else { s.to_string() }
                         },
                         fg: cell.fgcolor(),
                         bg: cell.bgcolor(),
@@ -1097,6 +1097,10 @@ impl PtySession {
             cmd.arg(a);
         }
         if let Some(cwd) = &test.cwd {
+            cmd.cwd(cwd);
+        } else if let Ok(cwd) = std::env::current_dir() {
+            // portable-pty defaults an unset cwd to $HOME; inherit the harness's
+            // cwd instead so relative `cmd` paths resolve as authors expect.
             cmd.cwd(cwd);
         }
         if test.env_clear || !test.env_inherit {
@@ -2061,7 +2065,7 @@ fn snapshot_creates_then_passes() {
     assert_eq!(code2, 0, "{out2}");
     assert!(out2.contains("PASS"));
     // the golden should have the masked duration
-    let golden = std::fs::read_to_string("tests/cases/snapshot.snap/totals.txt").unwrap();
+    let golden = std::fs::read_to_string("tests/cases/snapshot.tui.snap/totals.txt").unwrap();
     assert!(golden.contains("<dur>"), "golden: {golden}");
 }
 ```
