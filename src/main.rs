@@ -61,6 +61,21 @@ fn main() {
                 Err(e) => { eprintln!("gen failed: {e}"); std::process::exit(1); }
             }
         }
+        #[cfg(feature = "ai")]
+        Command::Explore(args) => {
+            let cfg = match ai::provider::resolve(args.provider.as_deref(), args.base_url.as_deref(), args.model.as_deref()) {
+                Ok(c) => c, Err(e) => { eprintln!("config error: {e}"); std::process::exit(2); }
+            };
+            let params = ai::explore::ExploreParams {
+                cmd: args.cmd.clone(), size: parse_size(&args.size),
+                out: std::path::PathBuf::from(&args.out), max_steps: args.max_steps,
+            };
+            let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+            match rt.block_on(ai::explore::explore(&cfg, params)) {
+                Ok(path) => println!("wrote {}", path.display()),
+                Err(e) => { eprintln!("explore failed: {e}"); std::process::exit(1); }
+            }
+        }
     }
 }
 

@@ -14,6 +14,9 @@ pub enum Command {
     /// (ai) Generate a .tui.yaml test by driving a real TUI with an LLM agent.
     #[cfg(feature = "ai")]
     Gen(GenArgs),
+    /// (ai) Explore a TUI autonomously to hunt for bugs.
+    #[cfg(feature = "ai")]
+    Explore(ExploreArgs),
 }
 
 #[cfg(feature = "ai")]
@@ -44,6 +47,25 @@ pub struct GenArgs {
     #[arg(long)]
     pub model: Option<String>,
     /// Base URL override.
+    #[arg(long)]
+    pub base_url: Option<String>,
+}
+
+#[cfg(feature = "ai")]
+#[derive(Parser)]
+pub struct ExploreArgs {
+    #[arg(last = true, required = true)]
+    pub cmd: Vec<String>,
+    #[arg(long, default_value = "test-findings")]
+    pub out: String,
+    #[arg(long, default_value = "80,24")]
+    pub size: String,
+    #[arg(long, default_value_t = 25)]
+    pub max_steps: u32,
+    #[arg(long)]
+    pub provider: Option<String>,
+    #[arg(long)]
+    pub model: Option<String>,
     #[arg(long)]
     pub base_url: Option<String>,
 }
