@@ -1,11 +1,22 @@
 use std::sync::Arc;
 
 /// Resolved model endpoint. `provider` picks defaults; explicit fields/env override.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AiConfig {
     pub base_url: String,
     pub model: String,
     pub api_key: String,
+}
+
+impl std::fmt::Debug for AiConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // never expose the API key in logs/debug output
+        f.debug_struct("AiConfig")
+            .field("base_url", &self.base_url)
+            .field("model", &self.model)
+            .field("api_key", &"<redacted>")
+            .finish()
+    }
 }
 
 /// Resolve config from explicit CLI values (each optional) falling back to env.
