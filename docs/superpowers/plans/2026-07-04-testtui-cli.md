@@ -453,7 +453,11 @@ pub struct Mask {
 }
 
 pub fn parse_file(text: &str) -> anyhow::Result<TestFile> {
-    Ok(serde_yaml::from_str(text)?)
+    // serde_yaml 0.9 serializes externally-tagged enums (Step) as `!tag` and
+    // rejects the single-key-map form our YAML uses; singleton_map_recursive
+    // accepts `- wait_for: "hi"` and still handles the untagged inner enums.
+    let de = serde_yaml::Deserializer::from_str(text);
+    Ok(serde_yaml::with::singleton_map_recursive::deserialize(de)?)
 }
 ```
 
