@@ -4,25 +4,21 @@ use serde_json::{json, Value};
 #[derive(Debug, Clone, PartialEq)]
 pub enum GenStep {
     WaitFor(String),
-    WaitForRegex(String),
     Send(String),
     SendKeys(Vec<String>),
     WaitIdleMs(u64),
     Snapshot(String),
     Resize(u16, u16),
-    ExpectExit(i32),
 }
 
 fn step_value(s: &GenStep) -> Value {
     match s {
         GenStep::WaitFor(t) => json!({ "wait_for": t }),
-        GenStep::WaitForRegex(r) => json!({ "wait_for": { "regex": r } }),
         GenStep::Send(t) => json!({ "send": t }),
         GenStep::SendKeys(k) => json!({ "send_keys": k }),
         GenStep::WaitIdleMs(ms) => json!({ "wait_idle": format!("{ms}ms") }),
         GenStep::Snapshot(n) => json!({ "snapshot": n }),
         GenStep::Resize(c, r) => json!({ "resize": [c, r] }),
-        GenStep::ExpectExit(c) => json!({ "expect_exit": c }),
     }
 }
 
@@ -54,7 +50,7 @@ mod tests {
             GenStep::SendKeys(vec!["Enter".into()]),
             GenStep::WaitIdleMs(500),
             GenStep::Snapshot("main".into()),
-            GenStep::ExpectExit(0),
+            GenStep::Resize(100, 40),
         ];
         let yaml = steps_to_yaml("login", &["myapp".into(), "--tui".into()], [80, 24], &steps);
         let parsed = parse_file(&yaml).expect("must parse");

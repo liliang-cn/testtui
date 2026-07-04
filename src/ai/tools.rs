@@ -122,7 +122,7 @@ impl Tool for Snapshot {
 }
 
 // --- done ---
-pub struct Done(pub Shared);
+pub struct Done;
 static DONE_SCHEMA: OnceLock<ToolSchema> = OnceLock::new();
 #[async_trait]
 impl Tool for Done {
@@ -137,6 +137,55 @@ impl Tool for Done {
     }
 }
 
+// --- wait_idle ---
+pub struct WaitIdle(pub Shared);
+static WAIT_IDLE_SCHEMA: OnceLock<ToolSchema> = OnceLock::new();
+#[async_trait]
+impl Tool for WaitIdle {
+    fn name(&self) -> &str { "wait_idle" }
+    fn schema(&self) -> &ToolSchema {
+        schema(&WAIT_IDLE_SCHEMA, "wait_idle", "Wait until the app stops producing output for quiet_ms (settle), then record a wait_idle step. Use after sending input to a slow/streaming app.", json!({"type":"object","properties":{"quiet_ms":{"type":"integer"},"timeout_ms":{"type":"integer"}}}))
+    }
+    fn risk(&self) -> ToolRisk { ToolRisk::ReadOnly }
+    async fn invoke(&self, a: serde_json::Value, _w: &mut World) -> Result<ToolResult, ToolError> {
+        let quiet_ms = a["quiet_ms"].as_u64().unwrap_or(500);
+        let timeout_ms = a["timeout_ms"].as_u64().unwrap_or(8000);
+        let quiet = Duration::from_millis(quiet_ms);
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        loop {
+            let idle = { self.0.lock().unwrap().session.idle_for() };
+            if idle >= quiet {
+                self.0.lock().unwrap().steps.push(GenStep::WaitIdleMs(quiet_ms));
+                return Ok(ToolResult { ok: true, content: json!({ "idle": true }), trace: None });
+            }
+            if Instant::now() >= deadline {
+                return Ok(ToolResult { ok: false, content: json!({ "idle": false }), trace: None });
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+// --- resize ---
+pub struct Resize(pub Shared);
+static RESIZE_SCHEMA: OnceLock<ToolSchema> = OnceLock::new();
+#[async_trait]
+impl Tool for Resize {
+    fn name(&self) -> &str { "resize" }
+    fn schema(&self) -> &ToolSchema {
+        schema(&RESIZE_SCHEMA, "resize", "Resize the terminal to cols x rows and record a resize step.", json!({"type":"object","properties":{"cols":{"type":"integer"},"rows":{"type":"integer"}},"required":["cols","rows"]}))
+    }
+    fn risk(&self) -> ToolRisk { ToolRisk::Idempotent }
+    async fn invoke(&self, a: serde_json::Value, _w: &mut World) -> Result<ToolResult, ToolError> {
+        let cols = a["cols"].as_u64().unwrap_or(80) as u16;
+        let rows = a["rows"].as_u64().unwrap_or(24) as u16;
+        let mut s = self.0.lock().unwrap();
+        s.session.resize(cols, rows).map_err(|e| ToolError::Exec(e.to_string()))?;
+        s.steps.push(GenStep::Resize(cols, rows));
+        Ok(ToolResult { ok: true, content: json!({ "resized": [cols, rows] }), trace: None })
+    }
+}
+
 /// All driving tools sharing one session.
 pub fn driving_tools(shared: &Shared) -> Vec<Arc<dyn Tool>> {
     vec![
@@ -144,8 +193,10 @@ pub fn driving_tools(shared: &Shared) -> Vec<Arc<dyn Tool>> {
         Arc::new(SendText(shared.clone())),
         Arc::new(SendKeys(shared.clone())),
         Arc::new(WaitFor(shared.clone())),
+        Arc::new(WaitIdle(shared.clone())),
+        Arc::new(Resize(shared.clone())),
         Arc::new(Snapshot(shared.clone())),
-        Arc::new(Done(shared.clone())),
+        Arc::new(Done),
     ]
 }
 
@@ -179,5 +230,19 @@ mod tests {
         assert!(steps.iter().any(|s| matches!(s, GenStep::WaitFor(_))));
         assert!(steps.iter().any(|s| matches!(s, GenStep::Snapshot(_))));
         assert!(dir.path().join("gen.tui.snap/main.txt").exists());
+    }
+
+    #[tokio::test]
+    async fn wait_idle_records_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = shared_for("name: t\ncmd: [sh, -c, \"printf hi; sleep 0.05\"]\nsize: [20, 3]\nsteps: []\n", dir.path());
+        let mut world = harness_context::default_world(dir.path());
+
+        let wait = WaitIdle(shared.clone());
+        let r = wait.invoke(json!({ "quiet_ms": 100, "timeout_ms": 3000 }), &mut world).await.unwrap();
+        assert!(r.ok, "should settle to idle");
+
+        let steps = &shared.lock().unwrap().steps;
+        assert!(steps.iter().any(|s| matches!(s, GenStep::WaitIdleMs(_))));
     }
 }

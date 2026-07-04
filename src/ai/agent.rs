@@ -27,13 +27,14 @@ pub fn gen_prompt(cmd: &str, goal: Option<&str>) -> String {
     let mut p = format!(
         "You are driving a terminal application to author an automated test for it.\n\
          The app was launched as: `{cmd}`.\n\n\
-         You have tools: read_screen, wait_for(text), send_text(text), send_keys(keys), snapshot(name), done(summary).\n\
+         You have tools: read_screen, wait_for(text), wait_idle(quiet_ms), send_text(text), send_keys(keys), resize(cols,rows), snapshot(name), done(summary).\n\
          Workflow:\n\
          1. read_screen to see the initial UI.\n\
          2. Before sending input that expects a reaction, call wait_for on a STABLE label that proves the UI is ready (never wait_for volatile model output).\n\
          3. Drive a short, meaningful path through the UI with send_text / send_keys.\n\
-         4. After the UI settles at an interesting state, call snapshot to capture a regression golden.\n\
-         5. Keep it SHORT (a handful of steps). When the scenario is captured, call done.\n\
+         4. For apps that stream output slowly, call wait_idle after sending input to let the screen settle before asserting/snapshotting.\n\
+         5. After the UI settles at an interesting state, call snapshot to capture a regression golden.\n\
+         6. Keep it SHORT (a handful of steps). When the scenario is captured, call done.\n\
          Every tool call is recorded verbatim as a test step, so only take actions you want in the test."
     );
     if let Some(g) = goal {
