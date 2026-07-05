@@ -49,7 +49,9 @@ impl Tool for RunTest {
         let text = std::fs::read_to_string(&path).map_err(|e| ToolError::Exec(e.to_string()))?;
         let tf = parse_file(&text).map_err(|e| ToolError::InvalidArgs { name: "run_test".into(), reason: e.to_string() })?;
         let out = run_file(&tf, &path, &RunOpts { update, timeout_scale: 1.0 });
-        Ok(ToolResult { ok: true, content: serde_json::to_value(&out).unwrap_or(json!({})), trace: None })
+        // ok reflects whether the test actually passed, so MCP's is_error is meaningful.
+        let ok = matches!(out.status, crate::report::Status::Passed | crate::report::Status::Updated);
+        Ok(ToolResult { ok, content: serde_json::to_value(&out).unwrap_or(json!({})), trace: None })
     }
 }
 
@@ -77,7 +79,7 @@ impl Tool for Gen {
             out_dir: PathBuf::from(a["out"].as_str().unwrap_or("tests")),
             max_steps: a["max_steps"].as_u64().unwrap_or(20) as u32,
         };
-        let path = gen(&cfg, params).await.map_err(|e| ToolError::Exec(e))?;
+        let path = gen(&cfg, params).await.map_err(ToolError::Exec)?;
         let yaml = std::fs::read_to_string(&path).unwrap_or_default();
         Ok(ToolResult { ok: true, content: json!({ "path": path.display().to_string(), "yaml": yaml }), trace: None })
     }
@@ -105,7 +107,7 @@ impl Tool for Explore {
             out: PathBuf::from(a["out"].as_str().unwrap_or("test-findings")),
             max_steps: a["max_steps"].as_u64().unwrap_or(25) as u32,
         };
-        let path = explore(&cfg, params).await.map_err(|e| ToolError::Exec(e))?;
+        let path = explore(&cfg, params).await.map_err(ToolError::Exec)?;
         let findings = std::fs::read_to_string(&path).unwrap_or_default();
         Ok(ToolResult { ok: true, content: json!({ "path": path.display().to_string(), "findings": findings }), trace: None })
     }
