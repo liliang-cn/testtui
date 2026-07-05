@@ -1,6 +1,8 @@
 #[cfg(feature = "ai")]
 mod ai;
 mod cli;
+#[cfg(feature = "mcp")]
+mod mcp;
 mod dur;
 mod keys;
 mod matcher;
@@ -87,6 +89,14 @@ fn main() {
             match rt.block_on(ai::explore::explore(&cfg, params)) {
                 Ok(path) => println!("wrote {}", path.display()),
                 Err(e) => { eprintln!("explore failed: {e}"); std::process::exit(1); }
+            }
+        }
+        #[cfg(feature = "mcp")]
+        Command::Mcp(args) => {
+            let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().unwrap();
+            if let Err(e) = rt.block_on(mcp::serve::run(std::path::PathBuf::from(&args.snap_dir))) {
+                eprintln!("mcp server error: {e}");
+                std::process::exit(1);
             }
         }
     }
