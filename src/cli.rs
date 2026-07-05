@@ -11,6 +11,63 @@ pub struct Cli {
 pub enum Command {
     /// Run one or more .tui.yaml test files (or directories).
     Run(RunArgs),
+    /// (ai) Generate a .tui.yaml test by driving a real TUI with an LLM agent.
+    #[cfg(feature = "ai")]
+    Gen(GenArgs),
+    /// (ai) Explore a TUI autonomously to hunt for bugs.
+    #[cfg(feature = "ai")]
+    Explore(ExploreArgs),
+}
+
+#[cfg(feature = "ai")]
+#[derive(Parser)]
+pub struct GenArgs {
+    /// Command to launch (everything after `--`), e.g. -- myapp --tui
+    #[arg(last = true, required = true)]
+    pub cmd: Vec<String>,
+    /// Natural-language goal to steer generation.
+    #[arg(long)]
+    pub goal: Option<String>,
+    /// Test name (file becomes <name>.tui.yaml).
+    #[arg(long, default_value = "generated")]
+    pub name: String,
+    /// Output directory.
+    #[arg(long, default_value = "tests")]
+    pub out: String,
+    /// Terminal size cols,rows.
+    #[arg(long, default_value = "80,24")]
+    pub size: String,
+    /// Max agent steps (cost guard).
+    #[arg(long, default_value_t = 20)]
+    pub max_steps: u32,
+    /// Provider (deepseek|openai|dashscope|ollama).
+    #[arg(long)]
+    pub provider: Option<String>,
+    /// Model name override.
+    #[arg(long)]
+    pub model: Option<String>,
+    /// Base URL override.
+    #[arg(long)]
+    pub base_url: Option<String>,
+}
+
+#[cfg(feature = "ai")]
+#[derive(Parser)]
+pub struct ExploreArgs {
+    #[arg(last = true, required = true)]
+    pub cmd: Vec<String>,
+    #[arg(long, default_value = "test-findings")]
+    pub out: String,
+    #[arg(long, default_value = "80,24")]
+    pub size: String,
+    #[arg(long, default_value_t = 25)]
+    pub max_steps: u32,
+    #[arg(long)]
+    pub provider: Option<String>,
+    #[arg(long)]
+    pub model: Option<String>,
+    #[arg(long)]
+    pub base_url: Option<String>,
 }
 
 #[derive(Parser)]
@@ -35,6 +92,13 @@ pub struct RunArgs {
     /// Disable colored output.
     #[arg(long)]
     pub no_color: bool,
+    /// (ai) On snapshot failure, ask an LLM to triage intended-change vs regression.
+    #[cfg(feature = "ai")]
+    #[arg(long)]
+    pub heal: bool,
+    #[cfg(feature = "ai")]
+    #[arg(long)]
+    pub provider: Option<String>,
 }
 
 #[derive(Copy, Clone, ValueEnum)]
