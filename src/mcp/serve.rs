@@ -57,4 +57,17 @@ mod tests {
         let text2 = read.result.unwrap()["content"][0]["text"].as_str().unwrap().to_string();
         assert!(text2.contains("READY"), "read screen: {text2}");
     }
+
+    #[tokio::test]
+    async fn drive_flow_send_and_wait() {
+        let mut world = harness_context::default_world(".");
+        let (s, _sh) = server();
+        // a fixture that echoes what you type after a prompt
+        s.handle_line(r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"spawn","arguments":{"cmd":["sh","-c","printf 'NAME> '; read n; printf 'HELLO %s' \"$n\""],"size":[30,3]}}}"#, &mut world).await;
+        s.handle_line(r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"wait_for","arguments":{"text":"NAME"}}}"#, &mut world).await;
+        s.handle_line(r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"send_text","arguments":{"text":"bob\n"}}}"#, &mut world).await;
+        let w = s.handle_line(r#"{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"wait_for","arguments":{"text":"HELLO"}}}"#, &mut world).await;
+        let text = w.result.unwrap()["content"][0]["text"].as_str().unwrap().to_string();
+        assert!(text.contains("HELLO bob"), "final screen: {text}");
+    }
 }
