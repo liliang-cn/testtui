@@ -25,10 +25,14 @@ pub struct PtySession {
 impl PtySession {
     pub fn spawn(test: &TestFile) -> Result<PtySession> {
         let [cols, rows] = test.size;
+        let argv = test.cmd.argv();
+        if argv.is_empty() {
+            anyhow::bail!("cmd is empty: nothing to spawn");
+        }
+
         let pty_system = native_pty_system();
         let pair = pty_system.openpty(PtySize { rows, cols, pixel_width: 0, pixel_height: 0 })?;
 
-        let argv = test.cmd.argv();
         let mut cmd = CommandBuilder::new(&argv[0]);
         for a in &argv[1..] {
             cmd.arg(a);
@@ -180,5 +184,12 @@ mod tests {
         let f = parse_file("name: t\ncmd: [sh, -c, \"exit 3\"]\nsteps: []\n").unwrap();
         let mut sess = PtySession::spawn(&f).unwrap();
         assert_eq!(sess.wait_exit(Duration::from_secs(2)), Some(3));
+    }
+
+    #[test]
+    fn empty_cmd_errors_not_panics() {
+        // an empty argv must return an error, never index-panic on argv[0]
+        let f = parse_file("name: t\ncmd: []\nsteps: []\n").unwrap();
+        assert!(PtySession::spawn(&f).is_err());
     }
 }

@@ -17,6 +17,17 @@ pub enum Command {
     /// (ai) Explore a TUI autonomously to hunt for bugs.
     #[cfg(feature = "ai")]
     Explore(ExploreArgs),
+    /// (mcp) Run an MCP stdio server exposing testtui to agents.
+    #[cfg(feature = "mcp")]
+    Mcp(McpArgs),
+}
+
+#[cfg(feature = "mcp")]
+#[derive(Parser)]
+pub struct McpArgs {
+    /// Directory where the `snapshot` tool writes goldens.
+    #[arg(long, default_value = ".testtui-mcp-snap")]
+    pub snap_dir: String,
 }
 
 #[cfg(feature = "ai")]
